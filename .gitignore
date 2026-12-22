@@ -1,0 +1,15 @@
+/target/
+/lib/
+/out/
+/.idea/
+/.vscode/
+*.iml
+*.class
+*.jar
+*.war
+*.ear
+*.zip
+*.vsix
+*.dll
+*.so
+*.dylib
