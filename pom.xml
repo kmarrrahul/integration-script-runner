@@ -5,10 +5,10 @@
   <modelVersion>4.0.0</modelVersion>
 
   <groupId>cpi.playground</groupId>
-  <artifactId>integration-groovy-runner</artifactId>
+  <artifactId>integration-script-runner</artifactId>
   <version>1.0-SNAPSHOT</version>
-  <name>Integration Groovy Runner</name>
-  <description>Unofficial local Groovy script runner with mock compatibility APIs for SAP Integration Suite (CPI).</description>
+  <name>Integration Script Runner</name>
+  <description>Unofficial local Groovy/XSLT script runner with mock compatibility APIs for SAP Integration Suite (CPI).</description>
 
   <licenses>
     <license>

@@ -1,6 +1,6 @@
-# Integration Groovy Runner
+# Integration Script Runner
 
-Unofficial local runner for SAP Integration Suite (Cloud Integration/CPI) Groovy `processData(Message)` scripts, without an SAP tenant or runtime. The runner supplies an in-memory message, exchange, and message log. It also supports local XSLT transformations through Saxon-HE.
+Unofficial local Groovy/XSLT script runner for SAP Integration Suite (Cloud Integration/CPI), without an SAP tenant or runtime. Runs Groovy `processData(Message)` scripts with an in-memory message, exchange, and message log, and XSLT transformations through Saxon-HE.
 
 ## Build and run
 
