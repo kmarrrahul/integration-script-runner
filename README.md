@@ -1,6 +1,6 @@
 # Integration Script Runner
 
-Unofficial local Groovy/XSLT script runner for SAP Integration Suite (Cloud Integration/CPI), without an SAP tenant or runtime. Runs Groovy `processData(Message)` scripts with an in-memory message, exchange, and message log, and XSLT transformations through Saxon-HE.
+Unofficial local Groovy/XSLT script runner for SAP Integration Suite (Cloud Integration/CPI), without an SAP tenant or runtime. Runs Groovy `processData(Message)` scripts with an in-memory message, exchange, and message log, Message Mapping Groovy UDFs (`Output` and `MappingContext`), and XSLT transformations through Saxon-HE.
 
 ## Build and run
 
@@ -18,7 +18,21 @@ java -jar target\groovy-runner.jar --script examples\echo.groovy --body target\p
 Get-Content target\result.json
 ```
 
-The CLI accepts optional `--headers` and `--properties` JSON files. Use `--mode xslt` to run a stylesheet. The runner is not a sandbox; run only scripts you trust.
+The CLI accepts optional `--headers` and `--properties` JSON files. Use `--mode xslt` to run a stylesheet, or `--mode udf` to run a Message Mapping Groovy UDF (with optional `--function <name>` and `--args <json-array-path>`; `--body` is not required):
+
+```powershell
+java -jar target\groovy-runner.jar --mode udf --script path\to\udf.groovy --function myFunc --args target\args.json --output target\result.json
+```
+
+In `--mode udf`:
+- Single-value UDFs return the value in `body`.
+- Single-`Output` UDFs return queue entries in `values` (and JSON array string in `body`).
+- Multi-`Output` UDFs (in any parameter position) return a keyed map in `outputs` (and JSON object string in `body`).
+- `Output` uses compatibility marker constants `"SUPPRESS"`, `"CONTEXT_CHANGE"`, and `"XSI_NIL"` (no proprietary internal tokens).
+- `MappingContext` implements `ExchangePropertyProvider` and backs `getHeader`/`setHeader`/`getProperty`/`setProperty` with mutable maps.
+- Bare package imports (e.g., `import java.math`) are preprocessed automatically via `UdfSupport.preprocessScript(...)` for both CLI and `CpiRunner` calls, overloaded methods are scored by array-vs-scalar compatibility, and primitive/boxed/array/scalar coercions cover `String`, `int`, `short`, `byte`, `long`, `float`, `double`, `boolean`, `BigDecimal`, and `Object[]`.
+
+The runner is not a sandbox; run only scripts you trust.
 
 ## Playground integration
 

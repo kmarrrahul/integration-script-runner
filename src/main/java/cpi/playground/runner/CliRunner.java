@@ -24,11 +24,13 @@ import java.util.stream.Collectors;
  * <p>Usage:</p>
  * <pre>
  *   java -jar groovy-runner.jar \
- *       --mode      groovy|xslt \
+ *       --mode      groovy|xslt|udf \
  *       --script    /tmp/script.groovy   (or stylesheet.xsl) \
  *       --body      /tmp/body.txt \
  *       --headers   /tmp/headers.json \
  *       --properties /tmp/properties.json \
+ *       --function  customFunc           (optional, for --mode udf) \
+ *       --args      /tmp/args.json       (JSON array, for --mode udf) \
  *       --output    /tmp/result.json
  * </pre>
  *
@@ -55,22 +57,28 @@ public class CliRunner {
         String bodyPath   = opts.get("--body");
         String headersPath= opts.get("--headers");
         String propsPath  = opts.get("--properties");
+        String functionName = opts.get("--function");
+        String argsPath   = opts.get("--args");
         String outputPath = opts.get("--output");
 
-        if (scriptPath == null || bodyPath == null || outputPath == null) {
-            writeError(outputPath, "Missing required arguments: --script, --body, --output");
+        boolean udfMode = "udf".equalsIgnoreCase(mode);
+        if (scriptPath == null || outputPath == null || (!udfMode && bodyPath == null)) {
+            writeError(outputPath, "Missing required arguments: --script, --output" + (udfMode ? "" : ", --body"));
             System.exit(1);
         }
 
         try {
             String script     = readFile(scriptPath);
-            String body       = readFile(bodyPath);
+            String body       = bodyPath != null ? readFile(bodyPath) : "";
             Map<String, String> headers    = headersPath  != null ? readJsonMap(headersPath)  : Collections.emptyMap();
             Map<String, String> properties = propsPath    != null ? readJsonMap(propsPath)    : Collections.emptyMap();
 
             Map<String, Object> result;
             if ("xslt".equalsIgnoreCase(mode)) {
                 result = runXslt(script, body, headers, properties);
+            } else if (udfMode) {
+                List<?> udfArgs = argsPath != null ? readJsonList(argsPath) : Collections.emptyList();
+                result = runUdf(script, functionName, udfArgs, headers, properties);
             } else {
                 result = runGroovy(script, body, headers, properties);
             }
@@ -193,6 +201,44 @@ public class CliRunner {
         outResult.put("properties", Collections.emptyMap());
         outResult.put("error",      "Script did not return a Message object");
         outResult.put("logs",       logs);
+        return outResult;
+    }
+
+    private static Map<String, Object> runUdf(
+            String script,
+            String functionName,
+            List<?> udfArgs,
+            Map<String, String> headers,
+            Map<String, String> properties) throws Exception {
+        Map<String, Object> headerObjs = new LinkedHashMap<>(headers);
+        Map<String, Object> propObjs = new LinkedHashMap<>(properties);
+        UdfSupport.UdfExecutionResult exec = UdfSupport.invokeUdf(
+                script, functionName, udfArgs, headerObjs, propObjs, System.err);
+
+        Map<String, Object> outResult = new LinkedHashMap<>();
+        outResult.put("success", true);
+        outResult.put("function", exec.functionName);
+        if (exec.outputCount > 1) {
+            JSONObject outputsObj = new JSONObject();
+            for (Map.Entry<String, List<Object>> entry : exec.outputs.entrySet()) {
+                org.json.simple.JSONArray arr = new org.json.simple.JSONArray();
+                arr.addAll(entry.getValue());
+                outputsObj.put(entry.getKey(), arr);
+            }
+            outResult.put("body", outputsObj.toJSONString());
+            outResult.put("outputs", exec.outputs);
+        } else if (exec.hasOutput) {
+            org.json.simple.JSONArray arr = new org.json.simple.JSONArray();
+            arr.addAll(exec.outputValues);
+            outResult.put("body", arr.toJSONString());
+            outResult.put("values", exec.outputValues);
+        } else {
+            outResult.put("body", exec.returnValue != null ? exec.returnValue.toString() : "");
+        }
+        outResult.put("headers", mapToStringValues(exec.headers));
+        outResult.put("properties", mapToStringValues(exec.properties));
+        outResult.put("error", "");
+        outResult.put("logs", Collections.emptyList());
         return outResult;
     }
 
@@ -326,6 +372,15 @@ public class CliRunner {
         return Collections.emptyMap();
     }
 
+    private static List<?> readJsonList(String path) throws IOException {
+        String json = readFile(path);
+        Object parsed = JSONValue.parse(json);
+        if (parsed instanceof List<?> list) {
+            return list;
+        }
+        throw new IllegalArgumentException("UDF --args file must contain a JSON array.");
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<String, String> mapToStringValues(Map<String, Object> src) {
         if (src == null) return Collections.emptyMap();
@@ -407,10 +462,7 @@ public class CliRunner {
      * </pre>
      * </p>
      */
-    private static final Pattern BARE_PACKAGE_IMPORT = Pattern.compile(
-            "(?m)^(import(?:\\s+static)?\\s+[\\w]+(\\.[\\w]+)*\\.[a-z][a-z0-9_]*)(\\s*;?\\s*)$");
-
     private static String preprocessScript(String script) {
-        return BARE_PACKAGE_IMPORT.matcher(script).replaceAll("$1.*$3");
+        return UdfSupport.preprocessScript(script);
     }
 }
